@@ -6,6 +6,9 @@ from pathlib import Path
 from typing import Optional, List
 from backend.config import settings
 import struct
+import os
+import shutil
+import re
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +94,29 @@ class LDViewConverter:
     def __init__(self, ldraw_library_path: Optional[Path] = None):
         self.ldraw_library_path = ldraw_library_path or settings.ldraw_library_path
         self.parts_dir = self.ldraw_library_path / "parts"
+
+    def _executable(self) -> str:
+        """Use the console launcher on Windows so process completion is reliable."""
+        configured = settings.ldview_executable
+        if configured:
+            path = Path(shutil.which(configured) or configured).expanduser()
+            if os.name == "nt" and path.suffix.lower() == ".exe" and path.with_suffix(".com").is_file():
+                path = path.with_suffix(".com")
+            if not path.is_file():
+                raise FileNotFoundError("LDVIEW_EXECUTABLE does not point to a file")
+            return str(path.resolve())
+        for name in (("LDView.com", "LDView.exe") if os.name == "nt" else ("ldview",)):
+            found = shutil.which(name)
+            if found:
+                return found
+        raise FileNotFoundError("Install LDView and set LDVIEW_EXECUTABLE")
+
+    def _run(self, args, timeout):
+        env = os.environ.copy()
+        env["LDRAWDIR"] = str(self.ldraw_library_path.resolve())
+        options = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+        return subprocess.run([self._executable(), *args], env=env,
+                              capture_output=True, text=True, timeout=timeout, **options)
     
     def convert_to_stl(self, ldraw_id: str, output_path: Path, scale_factor: float = 10.0) -> bool:
         """Convert LDraw part to STL using LDView.
@@ -103,6 +129,7 @@ class LDViewConverter:
             True if successful, False otherwise
         """
         try:
+            output_path = output_path.resolve()
             # Find the .dat file
             dat_file = self._find_part_file(ldraw_id)
             if not dat_file:
@@ -117,11 +144,9 @@ class LDViewConverter:
             temp_output = output_path.with_suffix('.temp.stl')
             
             cmd = [
-                'ldview',
-                str(dat_file),
+                str(dat_file.resolve()),
                 f'-ExportFile={temp_output}',
                 '-ExportSuffix=.stl',
-                '-SaveSnapshot=0',  # Don't save snapshots
                 '-SaveActualSize=0',  # Use default size
                 '-AutoCrop=0',  # Don't auto-crop
                 '-LDrawDir=' + str(self.ldraw_library_path)  # Explicit LDraw path
@@ -129,19 +154,9 @@ class LDViewConverter:
             cmd.extend(_ldview_quality_args(for_stl=True))
 
             # Set environment variables for LDView
-            env = {
-                'LDRAWDIR': str(self.ldraw_library_path),
-                'PATH': '/usr/local/bin:/usr/bin:/bin'
-            }
             
             # Run LDView
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=30,  # 30 second timeout per part
-                env=env
-            )
+            result = self._run(cmd, timeout=60)
             
             if result.returncode != 0:
                 logger.error(f"LDView conversion failed for {ldraw_id}: {result.stderr}")
@@ -186,22 +201,22 @@ class LDViewConverter:
             Path to .dat file or None
         """
         # Clean the ID
-        clean_id = ldraw_id.replace(".dat", "").strip().lower()
+        clean_id = ldraw_id.removesuffix(".dat").strip().lower()
+        if not re.fullmatch(r"[a-z0-9_-]+", clean_id):
+            return None
         
         # Try common naming patterns
         possible_names = [
             f"{clean_id}.dat",
-            f"{clean_id}a.dat",
-            f"{clean_id}b.dat",
-            f"{clean_id}c.dat",
-            f"{clean_id}p01.dat",
         ]
         
         for name in possible_names:
-            part_path = self.parts_dir / name
-            if part_path.exists():
-                return part_path
-        
+            # Official library first, then parts fetched from the unofficial tracker (LDView reads both).
+            for parts_dir in (self.parts_dir, self.ldraw_library_path / "Unofficial" / "parts"):
+                part_path = parts_dir / name
+                if part_path.exists():
+                    return part_path
+
         return None
     
     def _scale_stl_file(self, input_path: Path, output_path: Path, scale_factor: float) -> bool:
@@ -262,8 +277,7 @@ class LDViewConverter:
                 return False
             output_path.parent.mkdir(parents=True, exist_ok=True)
             cmd = [
-                'ldview',
-                str(dat_file),
+                str(dat_file.resolve()),
                 f'-SaveSnapshot={output_path}',
                 f'-SaveWidth={width}',
                 f'-SaveHeight={height}',
@@ -272,8 +286,7 @@ class LDViewConverter:
                 '-LDrawDir=' + str(self.ldraw_library_path)
             ]
             cmd.extend(_ldview_quality_args(for_stl=False))
-            env = {'LDRAWDIR': str(self.ldraw_library_path), 'PATH': '/usr/local/bin:/usr/bin:/bin'}
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=15, env=env)
+            result = self._run(cmd, timeout=30)
             if result.returncode != 0:
                 logger.warning(f"LDView snapshot failed for {ldraw_id}: {result.stderr}")
                 return False
@@ -294,12 +307,9 @@ class LDViewConverter:
             True if LDView can be executed
         """
         try:
-            result = subprocess.run(
-                ['ldview', '--help'],
-                capture_output=True,
-                timeout=5
-            )
-            return result.returncode == 0 or result.returncode == 1  # Some versions return 1 for help
+            # Windows LDView --help may open a GUI. Actual export is tested separately.
+            self._executable()
+            return True
         except Exception as e:
             logger.error(f"LDView not available: {e}")
             return False

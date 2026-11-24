@@ -1,5 +1,6 @@
 """Rebrickable API client for fetching LEGO parts inventory."""
 import logging
+import asyncio
 import os
 from typing import List, Dict, Optional, TYPE_CHECKING
 import aiohttp
@@ -13,7 +14,7 @@ logger = logging.getLogger(__name__)
 # Cache key prefixes for Rebrickable responses
 CACHE_KEY_SET = "rebrickable:set:"
 CACHE_KEY_SET_INDEX = "rebrickable:set_index"
-CACHE_KEY_SET_PARTS = "rebrickable:set_parts:"
+CACHE_KEY_SET_PARTS = "rebrickable:set_parts_v2:"
 CACHE_KEY_PART_INFO = "rebrickable:part_info:"
 
 
@@ -46,10 +47,19 @@ class RebrickableClient:
         auth_preview = f"key {'(set)' if self.api_key else '(empty)'}"
         logger.info(f"Rebrickable request: {url} {params}, auth: {auth_preview}")
         
-        async with aiohttp.ClientSession() as session:
-            async with session.get(url, headers=headers, params=params or {}) as response:
-                response.raise_for_status()
-                return await response.json()
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as session:
+            for attempt in range(3):
+                try:
+                    async with session.get(url, headers=headers, params=params or {}) as response:
+                        response.raise_for_status()
+                        return await response.json()
+                except aiohttp.ClientResponseError as error:
+                    if error.status not in {429, 500, 502, 503, 504} or attempt == 2:
+                        raise
+                except (aiohttp.ClientConnectionError, asyncio.TimeoutError):
+                    if attempt == 2:
+                        raise
+                await asyncio.sleep(0.75 * (2 ** attempt))
     
     async def search_sets(self, query: str, page: int = 1, page_size: int = 20) -> Dict:
         """Search for LEGO sets by name or number.
@@ -58,6 +68,9 @@ class RebrickableClient:
             Dict with results (list), count, next (page or None), previous (page or None)
         """
         try:
+            query = ' '.join(query.split())
+            # Rebrickable matches words; accept these common joined search names.
+            query = {'starwars': 'star wars', 'darthvader': 'darth vader'}.get(query.casefold(), query)
             params = {
                 "search": query,
                 "page": page,
@@ -114,16 +127,18 @@ class RebrickableClient:
             
             all_parts = []
             page = 1
-            page_size = 1000
+            # Large 1000-row responses can return 502 for sets such as 10333-1.
+            page_size = 200
             
             while True:
                 params = {
                     "page": page,
                     "page_size": page_size,
-                    "inc_color_details": 0
+                    "inc_color_details": 1,
+                    "inc_part_details": 1,
                 }
                 
-                result = await self._make_request(f"sets/{set_num}/parts", params)
+                result = await self._make_request(f"sets/{set_num}/parts/", params)
                 parts = result.get("results", [])
                 
                 for part in parts:
@@ -138,6 +153,10 @@ class RebrickableClient:
                         "quantity": part.get("quantity", 1),
                         "color": color_data.get("name", ""),
                         "color_rgb": color_data.get("rgb", ""),
+                        "color_id": color_data.get("id"),
+                        "external_ids": external_ids,
+                        "ldraw_ids": ldraw_ids,
+                        "element_id": part.get("element_id"),
                         "ldraw_id": ldraw_ids[0] if ldraw_ids else None,  # Extract LDraw ID
                         "is_spare": part.get("is_spare", False)
                     })

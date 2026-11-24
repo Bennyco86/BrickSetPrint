@@ -1,6 +1,15 @@
-# BrickGen - Rebrickable > LDraw > LDview > STL/3mf (3D Printing) Generator
+# BrickSetPrint - Rebrickable > LDraw > LDview > STL/3mf (3D Printing) Generator
 
-BrickGen is a self-hosted web application that generates print-ready STL files for sets from Rebrickable. Search for any set via Rebrickable, and it automatically fetches the parts list with LDraw IDs, converts each brick to STL format using the official LDView tool, and generates a ZIP file with all individual STL files ready for your slicer.
+BrickSetPrint is a self-hosted web application that generates print-ready STL files for sets from Rebrickable. Search for any set via Rebrickable, and it automatically fetches the parts list with LDraw IDs, converts each brick to STL format using the official LDView tool, and generates a ZIP file with all individual STL files ready for your slicer.
+
+Based on the open-source [scubar/brickgen](https://github.com/scubar/brickgen) project (MIT).
+
+**New here? Start with the [setup guide](docs/SETUP_GUIDE.md)**: install, then get your free Rebrickable and
+Brickset API keys, step by step with screenshots. Setup downloads the LDraw library, LDView and the Custom LDD
+Updates pack automatically. Each user uses their own keys; none are included.
+
+LEGO® is a trademark of the LEGO Group, which does not sponsor, authorise or endorse this project. LEGO's building
+instructions are downloaded on each user's computer for personal use and are not included in this repository.
 
 ## Features
 

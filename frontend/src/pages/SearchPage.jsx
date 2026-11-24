@@ -9,6 +9,10 @@ function SearchPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
+  const [submittedQuery, setSubmittedQuery] = useState('')
+  const [hasSearched, setHasSearched] = useState(false)
+  const searchRequest = useRef(0)
+  const searchAbort = useRef(null)
   const [results, setResults] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -21,24 +25,30 @@ function SearchPage() {
   const [suggestions, setSuggestions] = useState([])
   const [showSuggest, setShowSuggest] = useState(false)
   const suggestRef = useRef(null)
-  const [cachedSets, setCachedSets] = useState([])
+  const [bestsellers, setBestsellers] = useState([])
+  const [bestsellerInfo, setBestsellerInfo] = useState(null)
+  const [bestsellerError, setBestsellerError] = useState(null)
   const [projects, setProjects] = useState([])
-  const [loadingCached, setLoadingCached] = useState(true)
+  const [loadingBestsellers, setLoadingBestsellers] = useState(true)
   const [loadingProjects, setLoadingProjects] = useState(true)
 
   useEffect(() => {
     fetchHistory()
   }, [])
 
-  const fetchCachedSets = async () => {
-    setLoadingCached(true)
+  const fetchBestsellers = async (refresh = false) => {
+    setLoadingBestsellers(true)
+    setBestsellerError(null)
     try {
-      const r = await apiFetch('/api/cache/rebrickable/random?limit=4')
-      if (r.ok) setCachedSets(await r.json())
+      const r = await apiFetch(`/api/search/bestsellers${refresh ? '?refresh=true' : ''}`)
+      const data = await r.json()
+      if (!r.ok) throw new Error(data.detail || 'Could not load bestsellers. Try again later.')
+      setBestsellers(data.results || [])
+      setBestsellerInfo(data)
     } catch (e) {
-      console.error(e)
+      setBestsellerError(e.message)
     } finally {
-      setLoadingCached(false)
+      setLoadingBestsellers(false)
     }
   }
 
@@ -55,7 +65,7 @@ function SearchPage() {
   }
 
   useEffect(() => {
-    fetchCachedSets()
+    fetchBestsellers()
     fetchProjects()
   }, [])
 
@@ -63,26 +73,14 @@ function SearchPage() {
     const state = location.state
     if (state?.searchQuery != null && state.searchQuery.trim()) {
       setQuery(state.searchQuery)
-      setPage(state.searchPage ?? 1)
-      setPageSize(state.pageSize ?? 20)
-      setLoading(true)
-      setError(null)
-      const pageNum = state.searchPage ?? 1
-      const size = state.pageSize ?? 20
-      apiFetch(`/api/search?query=${encodeURIComponent(state.searchQuery)}&page=${pageNum}&page_size=${size}`)
-        .then((r) => r.ok ? r.json() : Promise.reject(new Error('Search failed')))
-        .then((data) => {
-          setResults(data.results || [])
-          setCount(data.count ?? 0)
-          setNextPage(data.next ?? null)
-          setPrevPage(data.previous ?? null)
-          setPage(data.page ?? pageNum)
-          setPageSize(data.page_size ?? size)
-        })
-        .catch((err) => setError(err.message))
-        .finally(() => setLoading(false))
+      handleSearch(null, state.searchPage ?? 1, state.searchQuery, state.pageSize ?? 20)
     }
   }, [location.state])
+
+  useEffect(() => () => {
+    searchAbort.current?.abort()
+    searchRequest.current += 1
+  }, [])
 
   useEffect(() => {
     if (!query.trim()) {
@@ -113,36 +111,53 @@ function SearchPage() {
     }
   }
 
-  const handleSearch = async (e, pageNum = 1) => {
+  const handleSearch = async (e, pageNum = 1, searchTerm = query, size = pageSize) => {
     if (e) e.preventDefault()
-    if (!query.trim()) return
+    const term = searchTerm.trim()
+    if (!term) return
+    searchAbort.current?.abort()
+    const controller = new AbortController()
+    searchAbort.current = controller
+    const request = ++searchRequest.current
+    setHasSearched(true)
+    setSubmittedQuery(term)
+    setPageSize(size)
+    setResults([])
+    setCount(0)
+    setNextPage(null)
+    setPrevPage(null)
+    setShowSuggest(false)
     setLoading(true)
     setError(null)
     try {
-      const url = `/api/search?query=${encodeURIComponent(query)}&page=${pageNum}&page_size=${pageSize}`
-      const response = await apiFetch(url)
-      if (!response.ok) throw new Error('Search failed')
+      const url = `/api/search?query=${encodeURIComponent(term)}&page=${pageNum}&page_size=${size}`
+      const response = await apiFetch(url, { signal: controller.signal })
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}))
+        throw new Error(typeof body.detail === 'string' ? body.detail : 'Search failed. Please try again.')
+      }
       const data = await response.json()
+      if (request !== searchRequest.current) return
       setResults(data.results || [])
       setCount(data.count ?? 0)
       setNextPage(data.next ?? null)
       setPrevPage(data.previous ?? null)
       setPage(data.page ?? pageNum)
-      setPageSize(data.page_size ?? pageSize)
+      setPageSize(data.page_size ?? size)
       window.dispatchEvent(new CustomEvent('onboarding:search-run', {
         detail: {
-          query,
+          query: term,
           count: data.count ?? 0,
           page: data.page ?? pageNum,
-          pageSize: data.page_size ?? pageSize,
+          pageSize: data.page_size ?? size,
         },
       }))
       setShowSuggest(false)
       fetchHistory()
     } catch (err) {
-      setError(err.message)
+      if (err.name !== 'AbortError' && request === searchRequest.current) setError(err.message)
     } finally {
-      setLoading(false)
+      if (request === searchRequest.current) setLoading(false)
     }
   }
 
@@ -159,6 +174,7 @@ function SearchPage() {
     setQuery(item.set_num)
     setShowSuggest(false)
     setSuggestions([])
+    handleSearch(null, 1, item.set_num)
   }
 
   return (
@@ -169,6 +185,7 @@ function SearchPage() {
           <div className="flex-1 relative">
             <input
               type="text"
+              aria-label="Set name or number"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onFocus={() => query && setShowSuggest(true)}
@@ -201,7 +218,7 @@ function SearchPage() {
             <div className="flex flex-wrap gap-2">
               {searchHistory.map((q) => (
                 <span key={q} className="inline-flex items-center gap-1 px-3 py-1 bg-dk-3 rounded-full text-sm text-dk-5">
-                  <button type="button" onClick={() => setQuery(q)} className="hover:text-mint">{q}</button>
+                  <button type="button" onClick={() => { setQuery(q); handleSearch(null, 1, q) }} className="hover:text-mint">{q}</button>
                   <button type="button" onClick={() => removeHistoryItem(q)} className="hover:text-danger font-bold" aria-label="Remove">×</button>
                 </span>
               ))}
@@ -219,12 +236,12 @@ function SearchPage() {
       {results.length > 0 && (
         <>
           <div className="bg-dk-2 border border-dk-3 rounded-lg p-6 mb-8">
-            <h2 className="text-xl font-bold mb-4 text-dk-5">Search results</h2>
+            <h2 className="text-xl font-bold mb-4 text-dk-5">Results for “{submittedQuery}” ({count})</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
               {results.map((set) => (
                 <div
                   key={set.set_num}
-                  onClick={() => navigate(`/set/${set.set_num}`, { state: { searchQuery: query, searchPage: page, pageSize } })}
+                  onClick={() => navigate(`/set/${set.set_num}`, { state: { searchQuery: submittedQuery, searchPage: page, pageSize, setPreview: set } })}
                   className="bg-dk-1 border border-dk-3 rounded-lg overflow-hidden cursor-pointer hover:border-mint/50 transition"
                 >
                   {set.image_url && <img src={set.image_url} alt={set.name} className="w-full h-36 object-contain bg-dk-2 p-3" />}
@@ -247,23 +264,55 @@ function SearchPage() {
                   totalPages={Math.max(1, Math.ceil(count / pageSize))}
                   onPageChange={(newPage) => {
                     if (newPage > page && nextPage != null) {
-                      handleSearch(null, nextPage)
+                      handleSearch(null, nextPage, submittedQuery)
                     } else if (newPage < page && prevPage != null) {
-                      handleSearch(null, prevPage)
+                      handleSearch(null, prevPage, submittedQuery)
                     }
                   }}
                   totalCount={count}
                   pageSize={pageSize}
                   pageSizeOptions={PAGE_SIZE_OPTIONS}
                   onPageSizeChange={(newSize) => { 
-                    setPageSize(newSize)
-                    handleSearch(null, 1)
+                    handleSearch(null, 1, submittedQuery, newSize)
                   }}
                 />
               )}
             </div>
           </div>
         </>
+      )}
+
+      {!hasSearched && (
+        <section aria-label="Current bestsellers" className="bg-dk-2 border border-dk-3 rounded-lg p-6 mb-8">
+          <div className="flex items-center justify-between gap-4 mb-3">
+            <h2 className="text-xl font-bold text-dk-5">Current LEGO® bestsellers · New Zealand</h2>
+            <button type="button" onClick={() => fetchBestsellers(true)} disabled={loadingBestsellers}
+              className="px-3 py-1.5 text-sm border border-dk-3 rounded-lg bg-dk-1 text-dk-5 hover:bg-dk-3 disabled:opacity-50">
+              {loadingBestsellers ? 'Loading…' : 'Refresh list'}
+            </button>
+          </div>
+          <p className="text-sm text-dk-5/80 mb-4">
+            Up to 50 sets from <a href="https://www.lego.com/en-nz/categories/bestsellers" target="_blank" rel="noreferrer" className="text-mint underline">LEGO’s NZ bestseller page</a>, in its listing order. This is not an all-time sales ranking, and model availability has not been checked.
+            {bestsellerInfo && <> Showing {bestsellers.length} sets. Updated {new Date(bestsellerInfo.updated_at).toLocaleString('en-NZ')}.</>}
+          </p>
+          {bestsellerError && <p role="alert" className="mb-4 text-danger">{bestsellerError}</p>}
+          {bestsellerInfo?.stale && <p role="status" className="mb-4 text-amber-300">{bestsellerInfo.warning}</p>}
+          {loadingBestsellers && bestsellers.length === 0 ? <LoadingState message="Loading current bestsellers…" /> : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+              {bestsellers.map((set) => (
+                <button type="button" key={set.set_num} onClick={() => navigate(`/set/${set.set_num}`, { state: { setPreview: set } })}
+                  className="text-left bg-dk-1 border border-dk-3 rounded-lg overflow-hidden hover:border-mint/50 focus-visible:ring-2 focus-visible:ring-mint transition">
+                  {set.image_url && <img loading="lazy" src={set.image_url} alt="" className="w-full h-36 object-contain bg-dk-2 p-3" />}
+                  <div className="p-3">
+                    <h3 className="font-bold text-sm mb-1 text-dk-5" title={set.name}>{set.name}</h3>
+                    <p className="text-xs text-dk-5/80">Set #{set.set_num}</p>
+                    {set.pieces != null && <p className="text-xs text-dk-5/70 mt-1">{set.pieces} pcs</p>}
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
       )}
 
       {(loadingProjects || projects.length > 0) && (
@@ -298,53 +347,10 @@ function SearchPage() {
         </div>
       )}
 
-      {(loadingCached || cachedSets.length > 0) && results.length === 0 && (
-        <div className="bg-dk-2 border border-dk-3 rounded-lg p-6 mb-8">
-          <div className="flex items-center justify-between gap-4 mb-4">
-            <h2 className="text-xl font-bold text-dk-5">Cached Sets (Random)</h2>
-            <button
-              type="button"
-              onClick={fetchCachedSets}
-              disabled={loadingCached}
-              className="px-3 py-1.5 text-sm border border-dk-3 rounded-lg bg-dk-1 text-dk-5 hover:bg-dk-3 hover:border-dk-4 transition disabled:opacity-50"
-              title="Refresh cached sets"
-            >
-              {loadingCached ? 'Refreshing…' : 'Refresh'}
-            </button>
-          </div>
-          {loadingCached ? (
-            <LoadingState message="Loading cached sets…" />
-          ) : cachedSets.length === 0 ? (
-            <EmptyState message="No cached sets yet. Search for a set to cache it." />
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-              {cachedSets.map((set) => (
-                <div
-                  key={set.set_num}
-                  onClick={() => navigate(`/set/${set.set_num}`)}
-                  className="bg-dk-1 border border-dk-3 rounded-lg overflow-hidden cursor-pointer hover:border-mint/50 transition"
-                >
-                  {set.image_url && <img src={set.image_url} alt={set.name} className="w-full h-36 object-contain bg-dk-2 p-3" />}
-                  <div className="p-3 relative">
-                    <span className="absolute top-2 right-2 px-2 py-0.5 text-xs font-medium bg-mint/20 text-mint rounded border border-mint/40">Cached</span>
-                    <h3 className="font-bold text-sm mb-1 text-dk-5 pr-16 truncate" title={set.name}>{set.name}</h3>
-                    <p className="text-xs text-dk-5/80">Set #{set.set_num}</p>
-                    {(set.year != null || set.pieces != null) && (
-                      <p className="text-xs text-dk-5/70 mt-1">
-                        {[set.year != null && `Year: ${set.year}`, set.pieces != null && `${set.pieces} pcs`].filter(Boolean).join(' · ')}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {!loading && results.length === 0 && query && (
+      {loading && <LoadingState message={`Searching for “${submittedQuery}”…`} />}
+      {hasSearched && !loading && !error && results.length === 0 && (
         <div className="text-center text-dk-5 py-8">
-          No results found. Try a different search term.
+          No sets found for “{submittedQuery}”. Try a name with spaces or an exact set number.
         </div>
       )}
     </div>

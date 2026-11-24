@@ -11,6 +11,8 @@ from fastapi.responses import FileResponse
 from backend.config import settings
 from backend.database import init_db
 from backend.api.routes import search, generate, download, settings as settings_routes, projects, parts, auth
+from backend.api.routes import workflow
+from backend.api.routes import browse
 from backend.core.job_progress import broadcast_progress_task
 from backend.auth import get_current_user
 from backend.version import __version__
@@ -75,6 +77,22 @@ _broadcast_task = None
 # Initialize database
 init_db()
 
+
+def _close_interrupted_jobs():
+    """A restart ends every running job; mark leftovers so they don't show as running forever."""
+    from backend.database import SessionLocal
+    from backend.api.routes.generate import close_interrupted_jobs
+    db = SessionLocal()
+    try:
+        close_interrupted_jobs(db)
+    except Exception as error:
+        logger.warning("Could not tidy interrupted jobs: %s", type(error).__name__)
+    finally:
+        db.close()
+
+
+_close_interrupted_jobs()
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Manage lifespan events (startup/shutdown)."""
@@ -103,7 +121,7 @@ async def lifespan(app: FastAPI):
 
 # Create FastAPI app
 app = FastAPI(
-    title="BrickGen API",
+    title="BrickSetPrint API",
     description="LEGO set 3D printing file generator",
     version=__version__,
     lifespan=lifespan
@@ -129,6 +147,8 @@ app.include_router(download.router, prefix=settings.api_prefix, tags=["download"
 app.include_router(settings_routes.router, prefix=settings.api_prefix, tags=["settings"])
 app.include_router(projects.router, prefix=settings.api_prefix, tags=["projects"])
 app.include_router(parts.router, prefix=settings.api_prefix, tags=["parts"])
+app.include_router(workflow.router, prefix=settings.api_prefix, tags=["workflow"])
+app.include_router(browse.router, prefix=settings.api_prefix, tags=["browse"])
 
 @app.get(f"{settings.api_prefix}/version")
 async def get_version():
@@ -176,7 +196,7 @@ if static_dir.exists():
         # Serve index.html for all routes (let React Router handle routing)
         index_path = static_dir / "index.html"
         if index_path.exists():
-            return FileResponse(str(index_path))
+            return FileResponse(str(index_path), headers={"Cache-Control": "no-store"})
         else:
             return {"message": "Frontend not found"}
 else:
@@ -185,7 +205,7 @@ else:
     @app.get("/")
     async def root():
         return {
-            "message": "BrickGen API",
+            "message": "BrickSetPrint API",
             "docs": "/docs",
             "health": "/health"
         }

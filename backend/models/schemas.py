@@ -76,6 +76,11 @@ class JobProgress(BaseModel):
 
 class SettingsResponse(BaseModel):
     """Application settings."""
+    # Read-only configured locations; API credentials are never included.
+    ldraw_library_path: str = ""
+    cache_dir: str = ""
+    database_path: str = ""
+    output_dir: str = ""
     default_plate_width: int
     default_plate_depth: int
     default_plate_height: int

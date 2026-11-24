@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Query, Depends
 from pydantic import BaseModel
+from dotenv import set_key
 from sqlalchemy import text, func
 from sqlalchemy.orm import Session
 from backend.models.schemas import (
@@ -26,6 +27,7 @@ from backend.core.api_cache import DbApiCache
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+API_KEY_ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 
 
 class ApiKeyUpdate(BaseModel):
@@ -51,6 +53,7 @@ def _get_int(row, attr: str, default: int) -> int:
 def _row_to_response(row: AppSettings) -> SettingsResponse:
     """Build SettingsResponse from AppSettings row."""
     return SettingsResponse(
+        **_configured_paths(),
         default_plate_width=row.default_plate_width or 220,
         default_plate_depth=row.default_plate_depth or 220,
         default_plate_height=row.default_plate_height or 250,
@@ -97,6 +100,14 @@ def _row_to_response(row: AppSettings) -> SettingsResponse:
         ldview_memory_usage=_get_int(row, "ldview_memory_usage", 2),
         onboarding_wizard_complete=_get_bool(row, "onboarding_wizard_complete", False),
     )
+
+
+def _configured_paths() -> dict:
+    """Return actual local paths without exposing any credentials."""
+    return {
+        name: str(getattr(settings, name).resolve())
+        for name in ("ldraw_library_path", "cache_dir", "database_path", "output_dir")
+    }
 
 
 def sync_config_from_db(db: Session) -> None:
@@ -154,6 +165,7 @@ async def get_settings(db: Session = Depends(get_db),
         _sync_config_from_row(row)
         return _row_to_response(row)
     return SettingsResponse(
+        **_configured_paths(),
         default_plate_width=settings.default_plate_width,
         default_plate_depth=settings.default_plate_depth,
         default_plate_height=settings.default_plate_height,
@@ -573,30 +585,53 @@ async def download_ldraw():
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.post("/settings/brickset-key")
+async def update_brickset_key(update: ApiKeyUpdate, current_user: str = Depends(get_current_user)):
+    """Save the Brickset key privately in .env and update this process."""
+    key = (update.api_key or "").strip()
+    if not key or any(character.isspace() for character in key) or "\x00" in key or len(key) > 200:
+        raise HTTPException(status_code=400, detail="Paste the Brickset API key exactly as Brickset shows it")
+    try:
+        saved, _, _ = set_key(str(API_KEY_ENV_FILE), "BRICKSET_API_KEY", key, quote_mode="always", encoding="utf-8")
+        if not saved:
+            raise OSError("Could not save local API key")
+    except Exception:
+        logger.error("Could not save the Brickset API key locally")
+        raise HTTPException(status_code=500, detail="Could not save the key to the local .env file") from None
+    settings.brickset_api_key = key
+    os.environ["BRICKSET_API_KEY"] = key
+    logger.info("Brickset API key saved locally")
+    return {"message": "Brickset key saved locally", "success": True}
+
+
 @router.post("/settings/api-key")
-async def update_api_key(update: ApiKeyUpdate):
-    """Update Rebrickable API key.
-    
-    Note: This updates the runtime setting only. For persistent changes,
-    update the REBRICKABLE_API_KEY environment variable.
-    """
+async def update_api_key(update: ApiKeyUpdate,
+    current_user: str = Depends(get_current_user)):
+    """Save the Rebrickable key privately in .env and update this process."""
     try:
         if not update.api_key or not update.api_key.strip():
             raise HTTPException(status_code=400, detail="API key cannot be empty")
-        
-        # Update runtime setting
-        settings.rebrickable_api_key = update.api_key.strip()
-        logger.info("Rebrickable API key updated")
+        key = update.api_key.strip()
+        if any(character.isspace() for character in key) or "\x00" in key:
+            raise HTTPException(status_code=400, detail="API key must not contain whitespace or null characters")
+        # python-dotenv replaces only this key through an atomic rewrite. Existing
+        # paths/auth settings remain intact; the credential never enters a response.
+        saved, _, _ = set_key(str(API_KEY_ENV_FILE), "REBRICKABLE_API_KEY", key, quote_mode="always", encoding="utf-8")
+        if not saved:
+            raise OSError("Could not save local API key")
+        settings.rebrickable_api_key = key
+        os.environ["REBRICKABLE_API_KEY"] = key
+        logger.info("Rebrickable API key saved locally")
         
         return {
-            "message": "API key updated successfully",
+            "message": "API key saved locally",
             "success": True
         }
     except HTTPException:
         raise
-    except Exception as e:
-        logger.error(f"Error updating API key: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        logger.error("Could not save the Rebrickable API key locally")
+        raise HTTPException(status_code=500, detail="Could not save the API key to the local .env file") from None
 
 
 def _get_applied_revision_ids(script_dir, current_id: Optional[str]) -> set:

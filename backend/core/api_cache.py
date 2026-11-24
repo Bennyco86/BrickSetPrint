@@ -43,7 +43,13 @@ class DbApiCache:
         row = self._session.query(ApiCache).filter(ApiCache.key == key).first()
         if not row:
             return None
-        if row.expires_at and datetime.now(UTC) >= row.expires_at:
+        # SQLite returns stored times without their zone; compare both sides as UTC.
+        expires_at, now = row.expires_at, datetime.now(UTC)
+        if expires_at and expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=UTC)
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=UTC)
+        if expires_at and now >= expires_at:
             self._session.delete(row)
             self._session.commit()
             return None

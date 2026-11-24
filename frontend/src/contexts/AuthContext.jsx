@@ -7,6 +7,7 @@ export function AuthProvider({ children }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [user, setUser] = useState(null)
+  const [loginRequired, setLoginRequired] = useState(true)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -24,24 +25,18 @@ export function AuthProvider({ children }) {
   }, [navigate])
 
   const checkAuth = async () => {
+    // Ask the server even without a token: on this computer it needs no login.
     const token = localStorage.getItem('auth_token')
-    if (!token) {
-      setIsAuthenticated(false)
-      setIsLoading(false)
-      return
-    }
-
     try {
       const response = await fetch('/api/verify', {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
       })
 
       if (response.ok) {
         const data = await response.json()
         setIsAuthenticated(true)
         setUser(data.username)
+        setLoginRequired(data.login_required !== false)
       } else {
         // Token is invalid
         localStorage.removeItem('auth_token')
@@ -63,7 +58,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ isAuthenticated, isLoading, user, logout, checkAuth }}>
+    <AuthContext.Provider value={{ isAuthenticated, isLoading, user, loginRequired, logout, checkAuth }}>
       {children}
     </AuthContext.Provider>
   )

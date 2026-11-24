@@ -358,7 +358,8 @@ class ThreeMFGenerator:
                 rgb = default_hex
             color_index = color_to_index.get(rgb, 0)
             
-            obj_attrib = {"id": str(object_id), "type": "model"}
+            obj_attrib = {"id": str(object_id), "type": "model",
+                          "name": f"{placement['ldraw_id']}_{placement['instance_num']}"}
             if unique_colors:
                 obj_attrib["pid"] = "1"
                 obj_attrib["pindex"] = str(color_index)

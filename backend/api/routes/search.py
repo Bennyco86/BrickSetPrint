@@ -1,5 +1,7 @@
 """Search routes for LEGO sets."""
 import logging
+import asyncio
+import aiohttp
 from typing import List, Dict, Optional
 from fastapi import APIRouter, HTTPException, Depends, Query
 from pydantic import BaseModel
@@ -28,6 +30,20 @@ class SearchResponse(BaseModel):
 class SuggestItem(BaseModel):
     set_num: str
     name: str
+
+
+@router.get("/search/bestsellers")
+async def bestseller_sets(
+    refresh: bool = Query(False),
+    db: Session = Depends(get_db),
+    current_user: str = Depends(get_current_user),
+):
+    """Up to 50 current NZ bestseller listings; not a unit-sales ranking."""
+    from backend.api.integrations.bestsellers import load_bestsellers
+    try:
+        return await load_bestsellers(DbApiCache(db), refresh=refresh)
+    except ValueError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
 
 
 def _query_looks_like_set_number(q: str) -> bool:
@@ -63,39 +79,7 @@ async def search_sets(
     try:
         q = query.strip()
         cache = DbApiCache(db)
-        # When query looks like a set number, try cache first to avoid API call
-        if _query_looks_like_set_number(q):
-            prefix = f"{CACHE_KEY_SET}{q}"
-            total = DbApiCache.count_by_prefix(db, prefix)
-            if total >= 1:
-                keys = DbApiCache.list_keys(db, prefix, limit=page_size, offset=(page - 1) * page_size)
-                results = []
-                for key in keys:
-                    val = cache.get(key)
-                    if val:
-                        results.append(SetSearchResult(
-                            set_num=val.get("set_num", ""),
-                            name=val.get("name", ""),
-                            year=val.get("year"),
-                            theme=val.get("theme"),
-                            subtheme=val.get("subtheme"),
-                            pieces=val.get("pieces"),
-                            image_url=val.get("image_url"),
-                        ))
-                next_page = page + 1 if page * page_size < total else None
-                previous_page = page - 1 if page > 1 else None
-                hist = SearchHistory(query=q.lower())
-                db.add(hist)
-                db.commit()
-                return SearchResponse(
-                    results=results,
-                    count=total,
-                    page=page,
-                    page_size=page_size,
-                    next=next_page,
-                    previous=previous_page,
-                )
-
+        # Cached set details are not a complete catalogue-search result.
         client = RebrickableClient()
         data = await client.search_sets(query, page, page_size)
         results = data["results"]
@@ -218,21 +202,27 @@ async def get_set_detail(
     db: Session = Depends(get_db),
     current_user: str = Depends(get_current_user)
 ):
-    """Get detailed information about a specific set."""
+    """Return metadata without waiting for a remote parts inventory."""
     try:
         cache = DbApiCache(db)
         # Normalize set_num for cache key (version suffix)
         lookup_num = set_num if "-" in set_num else f"{set_num}-1"
         cached = cache.get(f"{CACHE_KEY_SET}{set_num}") or cache.get(f"{CACHE_KEY_SET}{lookup_num}")
 
+        if not cached:
+            from backend.api.integrations.bestsellers import CACHE_KEY as BESTSELLERS_KEY
+            listing = cache.get(BESTSELLERS_KEY) or {}
+            cached = next((row for row in listing.get("results", []) if row.get("set_num") == lookup_num), None)
+
+        def unique_parts():
+            from backend.api.integrations.rebrickable import CACHE_KEY_SET_PARTS
+            parts = cache.get(f"{CACHE_KEY_SET_PARTS}{lookup_num}")
+            if parts is None:
+                return None
+            return len({p["part_num"] for p in parts if p.get("part_num") and not p.get("is_spare", False)})
+
         if cached:
-            # Parts count: use cache-backed client so we don't hit API if parts were already fetched
-            rebrickable = RebrickableClient(cache=cache)
-            try:
-                parts = await rebrickable.get_set_parts(set_num)
-                parts_count = len(parts)
-            except Exception:
-                parts_count = cached.get("pieces")
+            parts_count = unique_parts()
             cached_at = cached.get("cached_at")
             return SetDetail(
                 set_num=cached.get("set_num", ""),
@@ -248,17 +238,14 @@ async def get_set_detail(
 
         # Fetch from Rebrickable (with cache to avoid repeat calls)
         rebrickable_client = RebrickableClient(cache=cache)
-        data = await rebrickable_client.search_sets(set_num, page=1, page_size=1)
+        async with asyncio.timeout(12):
+            data = await rebrickable_client.search_sets(lookup_num, page=1, page_size=1)
         search_results = data.get("results", [])
         if not search_results:
             raise HTTPException(status_code=404, detail="Set not found")
         result = search_results[0]
 
-        try:
-            parts = await rebrickable_client.get_set_parts(set_num)
-            parts_count = len(parts)
-        except Exception:
-            parts_count = result.get("pieces")
+        parts_count = unique_parts()
 
         # Cache the result (include cached_at for response)
         result["cached_at"] = datetime.now(UTC).isoformat()
@@ -271,7 +258,7 @@ async def get_set_detail(
         raise
     except Exception as e:
         logger.error(f"Error getting set detail: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=503, detail="Set details are temporarily unavailable from Rebrickable. Please try again.") from None
 
 
 @router.get("/sets/{set_num}/parts")
@@ -296,10 +283,14 @@ async def get_set_parts(
         
         cache = DbApiCache(db)
         client = RebrickableClient(cache=cache)
-        parts = await client.get_set_parts(set_num)
+        async with asyncio.timeout(90):
+            parts = await client.get_set_parts(set_num)
         parts = [p for p in parts if not p.get("is_spare", False)]
         return parts
         
+    except (TimeoutError, aiohttp.ClientError) as e:
+        logger.warning("Inventory lookup unavailable for %s: %s", set_num, type(e).__name__)
+        raise HTTPException(status_code=503, detail="Rebrickable could not return this parts inventory right now. Your set details are still available. Try loading the parts again shortly.") from None
     except Exception as e:
         logger.error(f"Error getting parts for set {set_num}: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="The parts inventory could not be loaded. Please try again.") from None

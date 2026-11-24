@@ -54,6 +54,9 @@ export function injectApiErrorSetter(setter) {
  * @returns {Promise<Response>}
  */
 export async function apiFetch(...args) {
+  const [requestUrl, requestOptions = {}] = args
+  const { suppressGlobalError = false, ...fetchOptions } = requestOptions
+  args = [requestUrl, fetchOptions]
   // Add Authorization header if token exists
   const token = localStorage.getItem('auth_token')
   if (token) {
@@ -72,7 +75,7 @@ export async function apiFetch(...args) {
     window.dispatchEvent(new CustomEvent('auth:unauthorized'))
   }
 
-  if (!response.ok && setApiErrorRef) {
+  if (!response.ok && setApiErrorRef && !suppressGlobalError) {
     try {
       const error = await parseApiError(response.clone())
       setApiErrorRef(error)

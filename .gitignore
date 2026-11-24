@@ -22,12 +22,23 @@ frontend/dist/
 data/
 cache/
 database/
+# Local third-party model libraries and downloaded source archives are not app code.
+ldd/
+ldd-download/
+/ldraw/
+/ldview/
+# Built programs go on a GitHub Release, not in the code.
+*.exe
+result.json
 *.db
 *.db-journal
 
 # Environment (ignore all .env variants; keep .env.example tracked)
 .env*
 !.env.example
+!.env.example-windows
+backend/static/
+tools/
 
 # IDE
 .vscode/
@@ -43,3 +54,5 @@ Thumbs.db
 *.stl
 *.3mf
 *.dat
+!backend/resources/calibration/*.stl
+!backend/resources/calibration/*.3mf

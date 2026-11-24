@@ -53,6 +53,73 @@ class STLConverter:
             return ""
         return f"_r{rx:.0f}_{ry:.0f}_{rz:.0f}"
 
+    BATCH_SIZE = 40          # parts per LDView run
+    BATCH_WORKERS = 3        # LDView runs at the same time
+
+    def prefetch(self, ldraw_ids, scale_factor: float = 10.0, rotation_enabled: bool = False,
+                 rotation_x: float = 0.0, rotation_y: float = 0.0, rotation_z: float = 0.0, progress=None) -> int:
+        """Convert every part that is not cached yet, many per LDView run.
+
+        Starting LDView takes about 2 s and converting one part about 0.1 s, so one run per part
+        spends almost all its time starting up. Results land in the same cache files that
+        get_or_convert_stl uses; anything a batch misses is left for the one-at-a-time path.
+        Returns how many parts were converted.
+        """
+        import shutil
+        import tempfile
+        from concurrent.futures import ThreadPoolExecutor
+        from backend.core.ldview_converter import _ldview_quality_args
+
+        quality_key = get_ldview_quality_key()
+        missing = []
+        for part in dict.fromkeys(ldraw_ids):
+            stem = _cache_filename(part, scale_factor, rotation_enabled, rotation_x, rotation_y, rotation_z, quality_key)
+            dat = self.converter._find_part_file(part)
+            if dat and not (self.cache_dir / f"{stem}.stl").exists():
+                missing.append((part, dat, self.cache_dir / f"{stem}.stl"))
+        if not missing:
+            return 0
+        batches = [missing[i:i + self.BATCH_SIZE] for i in range(0, len(missing), self.BATCH_SIZE)]
+        done = []
+
+        def run_batch(batch):
+            folder = Path(tempfile.mkdtemp(prefix="ldview-batch-"))
+            try:
+                args = [str(dat.resolve()) for _, dat, _ in batch]
+                args += ["-ExportFiles=1", "-ExportSuffix=.stl", f"-ExportsDir={folder}", "-SaveActualSize=0",
+                         "-AutoCrop=0", f"-LDrawDir={self.converter.ldraw_library_path}", *_ldview_quality_args(for_stl=True)]
+                try:
+                    self.converter._run(args, timeout=60 + 10 * len(batch))
+                except Exception as error:          # a failed batch falls back to one at a time
+                    logger.warning("LDView batch failed (%s); converting those parts one at a time", type(error).__name__)
+                    return 0
+                converted = 0
+                for part, dat, target in batch:
+                    exported = folder / f"{dat.stem}.stl"
+                    if not exported.is_file() or exported.stat().st_size == 0:
+                        continue
+                    temporary = target.with_name(f".{target.name}.tmp")
+                    if not self.converter._scale_stl_file(exported, temporary, scale_factor=scale_factor):
+                        temporary.unlink(missing_ok=True)
+                        continue
+                    temporary.replace(target)
+                    if rotation_enabled and (rotation_x or rotation_y or rotation_z):
+                        if not self.orienter.apply_absolute_rotation(target, rotation_x, rotation_y, rotation_z):
+                            target.unlink(missing_ok=True)
+                            continue
+                    converted += 1
+                done.append(len(batch))
+                if progress:
+                    progress(sum(done), len(missing))
+                return converted
+            finally:
+                shutil.rmtree(folder, ignore_errors=True)
+
+        with ThreadPoolExecutor(max_workers=self.BATCH_WORKERS) as pool:
+            total = sum(pool.map(run_batch, batches))
+        logger.info("LDView batch converted %d of %d new parts", total, len(missing))
+        return total
+
     def get_or_convert_stl(
         self,
         ldraw_id: str,

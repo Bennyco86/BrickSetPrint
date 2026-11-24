@@ -387,7 +387,7 @@ apiFetch(`/api/jobs/${jobId}`)
 
   const rerunJob = async (jobId, jobVersion) => {
     const warn = currentVersion && jobVersion && currentVersion !== jobVersion
-    if (warn && !confirm('This job was created with a different BrickGen version. There may be issues; consider creating a new job instead. Re-run anyway?')) return
+    if (warn && !confirm('This job was created with a different BrickSetPrint version. There may be issues; consider creating a new job instead. Re-run anyway?')) return
     try {
       const r = await apiFetch(`/api/jobs/${jobId}/rerun`, { method: 'POST' })
       if (!r.ok) return
@@ -470,7 +470,11 @@ apiFetch(`/api/jobs/${jobId}`)
     setCancellingJobId(jobId)
     try {
       const r = await apiFetch(`/api/jobs/${jobId}/cancel`, { method: 'POST' })
-      if (!r.ok) return
+      if (!r.ok) {
+        const body = await r.json().catch(() => ({}))
+        alert(body.detail || 'This job could not be cancelled.')   // never fail silently
+        return
+      }
       setJobs((prev) =>
         prev.map((job) =>
           job.job_id === jobId
@@ -642,7 +646,7 @@ apiFetch(`/api/jobs/${jobId}`)
                 render: (j) => (
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-dk-5/80">
                     <span>Created {new Date(j.created_at).toLocaleString()}</span>
-                    {j.brickgen_version && <span>BrickGen {j.brickgen_version}</span>}
+                    {j.brickgen_version && <span>BrickSetPrint {j.brickgen_version}</span>}
                   </div>
                 )
               }

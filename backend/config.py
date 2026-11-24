@@ -1,5 +1,6 @@
 """Configuration management for BrickGen application."""
 from pathlib import Path
+import os
 from pydantic import ConfigDict, Field, field_validator
 from pydantic_settings import BaseSettings
 
@@ -10,6 +11,7 @@ VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 # from project root vs backend/ or via Docker WORKDIR).
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _ENV_FILE = _PROJECT_ROOT / ".env"
+_DATA_ROOT = _PROJECT_ROOT / "data" if os.name == "nt" else Path("/app")
 
 
 class Settings(BaseSettings):
@@ -17,8 +19,12 @@ class Settings(BaseSettings):
     
     # API Keys (loaded from REBRICKABLE_API_KEY in .env or environment)
     rebrickable_api_key: str = Field(default="", validation_alias="REBRICKABLE_API_KEY")
+    # Brickset key (optional): powers "most popular" by owner counts. From BRICKSET_API_KEY in .env.
+    brickset_api_key: str = Field(default="", validation_alias="BRICKSET_API_KEY")
     
-    # Authentication
+    # Authentication. Off by default: the desktop app only listens on this computer (127.0.0.1),
+    # and requests from this computer need no login. AUTH_REQUIRED=true brings the login back.
+    auth_required: bool = Field(default=False, validation_alias="AUTH_REQUIRED")
     auth_username: str = Field(default="brickgen", validation_alias="AUTH_USERNAME")
     auth_password: str = Field(default="brickgen", validation_alias="AUTH_PASSWORD")
     jwt_secret_key: str = Field(default="dev_secret_key_change_in_production", validation_alias="JWT_SECRET_KEY")
@@ -42,7 +48,8 @@ class Settings(BaseSettings):
     default_plate_height: int = 250
     part_spacing: int = 2
     
-    # STL Scale Factor (user-facing): 1.0 = normal (10 mm per LDraw unit). Backend multiplies by 10 for LDView.
+    # STL Scale Factor: 1.0 = normal. LDraw uses 0.4 mm per LDU;
+    # LDView's centimetre export is multiplied by 10 below.
     # LDView exports in cm; backend uses stl_scale_factor * 10 so 1.0 → 10 (mm). Calibration: 3034, 3404.
     stl_scale_factor: float = 1.0
 
@@ -103,10 +110,11 @@ class Settings(BaseSettings):
     ldview_memory_usage: int = 2
 
     # Paths
-    ldraw_library_path: Path = Path("/app/data/ldraw")
-    cache_dir: Path = Path("/app/cache")
-    database_path: Path = Path("/app/database/brickgen.db")
-    output_dir: Path = Path("/app/cache/outputs")
+    ldraw_library_path: Path = _DATA_ROOT / ("ldraw" if os.name == "nt" else "data/ldraw")
+    cache_dir: Path = _DATA_ROOT / "cache"
+    database_path: Path = _DATA_ROOT / "database/brickgen.db"
+    output_dir: Path = _DATA_ROOT / "cache/outputs"
+    ldview_executable: str = ""
     
     # API Settings
     api_prefix: str = "/api"

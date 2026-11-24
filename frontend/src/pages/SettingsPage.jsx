@@ -74,9 +74,9 @@ function SettingsPage() {
   })
   const [apiKey, setApiKey] = useState('')
   const [envPaths, setEnvPaths] = useState({
-    ldraw_library_path: '/app/data/ldraw',
-    cache_dir: '/app/cache',
-    database_path: '/app/database/brickgen.db'
+    ldraw_library_path: '',
+    cache_dir: '',
+    database_path: ''
   })
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -115,6 +115,11 @@ function SettingsPage() {
       const response = await apiFetch('/api/settings')
       if (response.ok) {
         const data = await response.json()
+        setEnvPaths({
+          ldraw_library_path: data.ldraw_library_path || 'Not available',
+          cache_dir: data.cache_dir || 'Not available',
+          database_path: data.database_path || 'Not available',
+        })
         const scale = parseFloat(data.stl_scale_factor) || 1.0
         setSettings({
           ...data,
@@ -201,7 +206,7 @@ function SettingsPage() {
       })
 
       if (response.ok) {
-        setMessage({ type: 'success', text: 'API key updated successfully!' })
+        setMessage({ type: 'success', text: 'API key saved locally.' })
         setApiKey('')
       } else {
         throw new Error('Failed to update API key')
@@ -403,7 +408,7 @@ function SettingsPage() {
                       </button>
                     </div>
                     <p className="text-sm text-dk-5/80 mt-1">
-                      For security, the API key is never displayed. Enter a new key to update it.
+                      Saved privately on this computer and retained after restart. The saved key is never displayed.
                     </p>
                   </div>
                 </form>

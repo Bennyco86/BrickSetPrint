@@ -43,7 +43,7 @@ function ProjectsPage() {
   return (
     <div className="max-w-4xl mx-auto">
       <button
-        onClick={() => navigate('/')}
+        onClick={() => navigate('/search')}
         className="mb-4 px-4 py-2 bg-dk-3 text-dk-5 rounded hover:bg-mint hover:text-dk-1 transition"
       >
         ← Back to Search

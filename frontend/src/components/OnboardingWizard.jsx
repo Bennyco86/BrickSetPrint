@@ -123,13 +123,13 @@ function OnboardingWizard({ onComplete }) {
 
   const steps = [
     {
-      title: 'Welcome to BrickGen! 🧱',
+      title: 'Welcome to BrickSetPrint! 🧱',
       position: 'top-right',
       content: (
         <div className="space-y-3">
-          <h3 className="text-lg font-bold text-dk-5">Welcome to BrickGen!</h3>
+          <h3 className="text-lg font-bold text-dk-5">Welcome to BrickSetPrint!</h3>
           <p className="text-sm text-dk-5/90">
-            BrickGen helps you convert LEGO sets from Rebrickable into 3D-printable STL files.
+            BrickSetPrint helps you convert LEGO sets from Rebrickable into 3D-printable STL files.
           </p>
           <p className="text-sm text-dk-5/90">
             Let's get you set up in just a few steps!
@@ -245,7 +245,7 @@ function OnboardingWizard({ onComplete }) {
           <button
             onClick={() => {
               setCurrentStep(4)
-              navigate('/')
+              navigate('/search')
             }}
             className="w-full px-4 py-2 bg-mint text-dk-1 rounded-lg font-medium hover:opacity-90 transition text-sm"
           >

@@ -59,8 +59,19 @@ def authenticate_user(username: str, password: str) -> bool:
     return True
 
 
+LOCAL_HOSTS = {"127.0.0.1", "::1"}
+
+
+def login_skipped(request: Request) -> bool:
+    """No login for requests from this computer unless AUTH_REQUIRED is set."""
+    host = request.client.host if request.client else ""
+    return not settings.auth_required and host in LOCAL_HOSTS
+
+
 async def get_current_user(request: Request) -> str:
     """Dependency to get current authenticated user from JWT token."""
+    if login_skipped(request):
+        return settings.auth_username
     try:
         credentials: HTTPAuthorizationCredentials = await security(request)
     except HTTPException as exc:

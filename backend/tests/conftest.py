@@ -9,6 +9,7 @@ os.environ["CACHE_DIR"] = os.path.join(_TEST_ROOT, "cache")
 os.environ["LDRAW_LIBRARY_PATH"] = os.path.join(_TEST_ROOT, "data", "ldraw")
 os.environ["DATABASE_PATH"] = os.path.join(_TEST_ROOT, "database", "brickgen.db")
 os.environ["OUTPUT_DIR"] = os.path.join(_TEST_ROOT, "outputs")
+os.environ["AUTH_REQUIRED"] = "true"   # existing tests cover login mode; test_local_no_login covers the default
 for _d in (os.environ["CACHE_DIR"], os.environ["LDRAW_LIBRARY_PATH"],
            os.path.dirname(os.environ["DATABASE_PATH"]), os.environ["OUTPUT_DIR"]):
     os.makedirs(_d, exist_ok=True)

@@ -1,8 +1,8 @@
-import { Link, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 
 function Header() {
-  const { isAuthenticated, logout, user } = useAuth()
+  const { isAuthenticated, loginRequired, logout, user } = useAuth()
   const location = useLocation()
 
   // Don't show header on login page
@@ -13,24 +13,30 @@ function Header() {
   return (
     <header className="bg-dk-2 border-b border-dk-3 shadow-lg">
       <div className="container mx-auto px-4 py-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap gap-4 items-center justify-between">
           <Link to="/" className="flex items-center space-x-2 text-dk-5 hover:text-mint transition">
-            <h1 className="text-2xl font-bold">BrickGen</h1>
+            <h1 className="text-2xl font-bold">BrickSetPrint</h1>
           </Link>
-          <nav className="flex items-center gap-2">
-            <Link to="/projects" className="px-4 py-2 bg-dk-3 text-dk-5 hover:bg-mint hover:text-dk-1 rounded transition">
-              Projects
-            </Link>
-            <Link to="/guide" className="px-4 py-2 bg-dk-3 text-dk-5 hover:bg-mint hover:text-dk-1 rounded transition">
-              Guide
-            </Link>
-            <Link to="/settings" className="px-4 py-2 bg-dk-3 text-dk-5 hover:bg-mint hover:text-dk-1 rounded transition">
-              Settings
-            </Link>
-            <Link to="/attributions" className="px-4 py-2 bg-dk-3 text-dk-5 hover:bg-mint hover:text-dk-1 rounded transition">
-              Attributions
-            </Link>
-            {isAuthenticated && (
+          <nav className="flex flex-wrap items-center gap-2" aria-label="Main navigation">
+            {[
+              ['/workflow', 'Set to Print'], ['/browse', 'Browse'],
+              ['/projects', 'Projects'], ['/guide', 'Guide'],
+              ['/settings', 'Settings'], ['/attributions', 'Attributions'],
+            ].map(([path, label]) => (
+              <NavLink
+                key={path}
+                to={path === '/workflow' && location.pathname === '/' ? '/' : path}
+                aria-current={(path === '/workflow' && location.pathname === '/') ? 'page' : undefined}
+                className={({ isActive }) => `px-4 py-2 rounded transition ${
+                  isActive || (path === '/workflow' && location.pathname === '/')
+                    ? 'bg-mint text-dk-1 hover:opacity-90'
+                    : 'bg-dk-3 text-dk-5 hover:bg-mint hover:text-dk-1'
+                }`}
+              >
+                {label}
+              </NavLink>
+            ))}
+            {isAuthenticated && loginRequired && (
               <>
                 <span className="px-3 py-2 text-dk-5 text-sm">
                   {user}

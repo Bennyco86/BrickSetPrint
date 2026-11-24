@@ -21,12 +21,16 @@ class TestLDViewConverterFindPartFile:
         assert conv._find_part_file("3005.dat") is not None
         assert conv._find_part_file("3005").name == "3005.dat"
 
-    def test_find_part_file_tries_variants(self, tmp_ldraw_parts):
+    def test_find_part_file_does_not_substitute_variants(self, tmp_ldraw_parts):
         (tmp_ldraw_parts / "3005a.dat").write_text("0")
         conv = LDViewConverter(ldraw_library_path=tmp_ldraw_parts.parent)
         found = conv._find_part_file("3005")
-        assert found is not None
-        assert found.name == "3005a.dat"
+        assert found is None
+
+    def test_rejects_parent_path(self, tmp_ldraw_parts):
+        (tmp_ldraw_parts.parent / "private.dat").write_text("0")
+        conv = LDViewConverter(ldraw_library_path=tmp_ldraw_parts.parent)
+        assert conv._find_part_file("../private") is None
 
     def test_find_part_file_not_found_returns_none(self, tmp_ldraw_parts):
         conv = LDViewConverter(ldraw_library_path=tmp_ldraw_parts.parent)

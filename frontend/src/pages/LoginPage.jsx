@@ -46,7 +46,7 @@ function LoginPage() {
   return (
     <div className="h-full flex items-center justify-center">
       <div className="bg-dk-2 p-8 rounded-lg shadow-lg w-full max-w-md border border-dk-3">
-        <h1 className="text-3xl font-bold text-center mb-6 text-dk-7">BrickGen Login</h1>
+        <h1 className="text-3xl font-bold text-center mb-6 text-dk-7">BrickSetPrint Login</h1>
         
         {error && (
           <div className="mb-4 p-3 bg-red-900/30 border border-red-700 rounded text-red-300 text-sm">

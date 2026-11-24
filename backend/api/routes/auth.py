@@ -1,9 +1,9 @@
 """Authentication routes."""
 import logging
 from datetime import timedelta
-from fastapi import APIRouter, HTTPException, status, Depends
+from fastapi import APIRouter, HTTPException, status, Depends, Request
 from backend.models.schemas import LoginRequest, TokenResponse
-from backend.auth import authenticate_user, create_access_token, get_current_user
+from backend.auth import authenticate_user, create_access_token, get_current_user, login_skipped
 from backend.config import settings
 
 logger = logging.getLogger(__name__)
@@ -44,7 +44,7 @@ async def login(login_request: LoginRequest):
 
 
 @router.get("/verify")
-async def verify_token(current_user: str = Depends(get_current_user)):
+async def verify_token(request: Request, current_user: str = Depends(get_current_user)):
     """
     Verify JWT token is valid.
     
@@ -54,4 +54,4 @@ async def verify_token(current_user: str = Depends(get_current_user)):
     Returns:
         dict with username if token is valid
     """
-    return {"username": current_user, "authenticated": True}
+    return {"username": current_user, "authenticated": True, "login_required": not login_skipped(request)}

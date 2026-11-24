@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 function AttributionsPage() {
   const navigate = useNavigate()
   const items = [
+    { name: 'BrickGen by scubar', url: 'https://github.com/scubar/brickgen', description: 'BrickSetPrint started from this open-source project, licensed under MIT' },
     { name: 'LDraw', url: 'https://www.ldraw.org/', description: 'LEGO part library and format' },
     { name: 'LDView', url: 'https://github.com/tcobbs/ldview', description: 'LDraw viewer and STL export; included under its MIT license option' },
     { name: 'Rebrickable API', url: 'https://rebrickable.com/api/', description: 'LEGO set and parts data' },

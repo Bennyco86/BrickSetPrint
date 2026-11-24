@@ -1,0 +1,38 @@
+[
+  {
+    "part_id": "3001",
+    "quantity": 2,
+    "reference_rgb": "0055BF",
+    "extents_mm": [
+      32.0,
+      16.0,
+      11.200000405311584
+    ],
+    "watertight": true,
+    "faces": 940
+  },
+  {
+    "part_id": "3003",
+    "quantity": 2,
+    "reference_rgb": "FFFFFF",
+    "extents_mm": [
+      16.0,
+      16.0,
+      11.200000405311584
+    ],
+    "watertight": true,
+    "faces": 420
+  },
+  {
+    "part_id": "3020",
+    "quantity": 2,
+    "reference_rgb": "0055BF",
+    "extents_mm": [
+      32.0,
+      16.0,
+      4.800000071525574
+    ],
+    "watertight": true,
+    "faces": 940
+  }
+]

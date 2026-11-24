@@ -1,18 +1,44 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
-import { apiFetch } from '../api'
+import { apiFetch, parseApiError } from '../api'
 import { Pagination, DataTable, LoadingState, EmptyState } from '../components/ui'
 
 function SetDetailPage() {
   const { setNum } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const backToSearch = () => navigate('/', { state: location.state || {} })
-  const [setDetail, setSetDetail] = useState(null)
+  // Back returns to wherever the set was opened from (Browse or Search), with its filters.
+  const backToSearch = () => (location.key !== 'default' ? navigate(-1) : navigate('/browse'))
+  const [copied, setCopied] = useState(false)
+  const [themeNames, setThemeNames] = useState({})
+  useEffect(() => {
+    apiFetch('/api/browse/themes').then(r => (r.ok ? r.json() : [])).then(list =>
+      setThemeNames(Object.fromEntries(list.map(t => [String(t.id), t.path])))).catch(() => {})
+  }, [])
+  const copySetNumber = async () => {
+    try {
+      await navigator.clipboard.writeText(setNum)
+    } catch {
+      const box = document.createElement('textarea')       // older WebView: copy through a hidden box
+      box.value = setNum
+      document.body.appendChild(box)
+      box.select()
+      document.execCommand('copy')
+      box.remove()
+    }
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1800)
+  }
+  const preview = location.state?.setPreview?.set_num === setNum ? location.state.setPreview : null
+  const [setDetail, setSetDetail] = useState(preview)
   const [partsList, setPartsList] = useState([])
   const [showParts, setShowParts] = useState(false)
   const [loadingParts, setLoadingParts] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!preview)
+  const [partsError, setPartsError] = useState(null)
+  const [partsLoaded, setPartsLoaded] = useState(false)
+  const [detailsRetry, setDetailsRetry] = useState(0)
+  const partsRequest = useRef(null)
   const [error, setError] = useState(null)
   const [projectName, setProjectName] = useState('')
   const [creatingProject, setCreatingProject] = useState(false)
@@ -38,9 +64,40 @@ function SetDetailPage() {
   const partsToShow = partsList.slice((partsPage - 1) * PARTS_PAGE_SIZE, partsPage * PARTS_PAGE_SIZE)
 
   useEffect(() => {
-    fetchSetDetail()
-    fetchPartsList()
-  }, [setNum])
+    let cancelled = false
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 15000)
+    setSetDetail(preview)
+    setLoading(!preview)
+    setError(null)
+    setPartsList([])
+    setPartsError(null)
+    setPartsLoaded(false)
+    setShowParts(false)
+    setLoadingParts(false)
+    setProjectName('')
+    const load = async () => {
+      try {
+        const response = await apiFetch(`/api/sets/${encodeURIComponent(setNum)}`, { signal: controller.signal, suppressGlobalError: true })
+        if (!response.ok) throw new Error((await parseApiError(response)).detail)
+        const data = await response.json()
+        if (!cancelled) setSetDetail(data)
+      } catch (err) {
+        if (!cancelled) setError(err.name === 'AbortError' ? 'Set details took too long to load. Please try again.' : err.message)
+      } finally {
+        clearTimeout(timer)
+        if (!cancelled) setLoading(false)
+      }
+    }
+    load()
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+      controller.abort()
+      partsRequest.current?.abort()
+      partsRequest.current = null
+    }
+  }, [setNum, detailsRetry])
   useEffect(() => setPartsPage(1), [setNum, partsList.length])
 
   useEffect(() => {
@@ -65,31 +122,27 @@ function SetDetailPage() {
       .catch(() => {})
   }, [])
 
-  const fetchSetDetail = async () => {
-    try {
-      const response = await apiFetch(`/api/sets/${setNum}`)
-      if (!response.ok) throw new Error('Failed to fetch set details')
-      const data = await response.json()
-      setSetDetail(data)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
   const fetchPartsList = async () => {
+    if (loadingParts) return
+    const controller = new AbortController()
+    partsRequest.current?.abort()
+    partsRequest.current = controller
+    const timer = setTimeout(() => controller.abort(), 95000)
+    setLoadingParts(true)
+    setPartsError(null)
     try {
-      setLoadingParts(true)
-      const response = await apiFetch(`/api/sets/${setNum}/parts`)
-      if (response.ok) {
-        const data = await response.json()
+      const response = await apiFetch(`/api/sets/${encodeURIComponent(setNum)}/parts`, { signal: controller.signal, suppressGlobalError: true })
+      if (!response.ok) throw new Error((await parseApiError(response)).detail)
+      const data = await response.json()
+      if (partsRequest.current === controller) {
         setPartsList(data)
+        setPartsLoaded(true)
       }
     } catch (err) {
-      console.error('Failed to fetch parts list:', err)
+      if (partsRequest.current === controller) setPartsError(err.name === 'AbortError' ? 'The parts inventory took too long to load. Your set is still open; try again shortly.' : err.message)
     } finally {
-      setLoadingParts(false)
+      clearTimeout(timer)
+      if (partsRequest.current === controller) setLoadingParts(false)
     }
   }
 
@@ -142,8 +195,9 @@ function SetDetailPage() {
           Error: {error}
         </div>
         <button onClick={backToSearch} className="mt-4 px-4 py-2 bg-mint text-dk-1 rounded hover:opacity-90">
-          Back to Search
+          ← Back
         </button>
+        <button onClick={() => setDetailsRetry(n => n + 1)} className="ml-3 px-4 py-2 bg-dk-3 text-dk-5 rounded">Retry set details</button>
       </div>
     )
   }
@@ -151,7 +205,7 @@ function SetDetailPage() {
   return (
     <div className="max-w-4xl mx-auto">
       <button onClick={backToSearch} className="mb-4 px-4 py-2 bg-dk-3 text-dk-5 rounded hover:bg-mint hover:text-dk-1 transition">
-        ← Back to Search
+        ← Back
       </button>
 
       <div className="bg-dk-2 border border-dk-3 rounded-lg p-6 mb-6">
@@ -167,16 +221,22 @@ function SetDetailPage() {
           </div>
           <div>
             <h1 className="text-3xl font-bold mb-2 text-dk-5">{setDetail.name}</h1>
-            <p className="text-lg text-dk-5/80 mb-4">Set #{setDetail.set_num}</p>
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <span className="select-all rounded border border-dk-3 bg-dk-1 px-3 py-1.5 font-mono text-lg text-dk-5" title="Set number">{setDetail.set_num}</span>
+              <button type="button" onClick={copySetNumber} aria-live="polite"
+                className="rounded border border-dk-3 px-3 py-1.5 text-sm text-dk-5 hover:bg-dk-3">{copied ? 'Copied ✓' : 'Copy set number'}</button>
+              <button type="button" onClick={() => navigate(`/workflow?set=${encodeURIComponent(setDetail.set_num)}`)}
+                className="rounded bg-mint px-3 py-1.5 text-sm font-bold text-dk-1 hover:opacity-90">Set to Print</button>
+            </div>
             {setDetail.cached_at && (
               <p className="text-sm text-dk-5/70 mb-2">Data cached: {new Date(setDetail.cached_at).toLocaleString()}</p>
             )}
             <div className="space-y-2 text-dk-5">
               {setDetail.year && <p>Year: {setDetail.year}</p>}
-              {setDetail.theme && <p>Theme: {setDetail.theme}</p>}
+              {setDetail.theme && <p>Theme: {/^\d+$/.test(String(setDetail.theme)) ? (themeNames[String(setDetail.theme)] || `Category ${setDetail.theme}`) : setDetail.theme}</p>}
               {setDetail.subtheme && <p>Subtheme: {setDetail.subtheme}</p>}
               {setDetail.pieces && <p>Pieces: {setDetail.pieces}</p>}
-              {setDetail.parts_count && <p>Unique Parts: {setDetail.parts_count}</p>}
+              <p>Unique part IDs: {partsLoaded ? new Set(partsList.map(part => part.part_num)).size : setDetail.parts_count ?? 'Not checked — load the parts list below'}</p>
             </div>
             <div className="mt-4 pt-4 border-t border-dk-3">
               <p className="text-sm font-medium text-dk-5 mb-2">Create project (to generate set multiple times with jobs)</p>
@@ -231,15 +291,20 @@ function SetDetailPage() {
         </div>
 
         <div className="border-t border-dk-3 pt-6">
-          <button onClick={() => setShowParts(!showParts)} className="w-full flex items-center justify-between text-left mb-4 text-dk-5 hover:text-mint">
-            <h2 className="text-2xl font-bold">Parts List ({partsList.length} parts)</h2>
+          <button onClick={() => { if (!showParts && !partsLoaded && !loadingParts) fetchPartsList(); setShowParts(!showParts) }} className="w-full flex items-center justify-between text-left mb-4 text-dk-5 hover:text-mint">
+            <h2 className="text-2xl font-bold">{partsLoaded ? `Parts List (${partsList.length} part/colour entries)` : loadingParts ? 'Parts List — loading…' : 'Parts List — click to load'}</h2>
             <span className="text-2xl">{showParts ? '▼' : '▶'}</span>
           </button>
 
           {showParts && (
             <div>
               {loadingParts ? (
-                <div className="text-center py-4 text-dk-5">Loading parts...</div>
+                <div role="status" className="text-center py-4 text-dk-5">Loading the parts inventory from Rebrickable in smaller pages… Large sets can take about a minute. You can keep using this page.</div>
+              ) : partsError ? (
+                <div role="alert" className="p-4 rounded border border-amber-400/40 text-dk-5">
+                  <p>{partsError}</p>
+                  <button type="button" onClick={fetchPartsList} className="mt-3 px-4 py-2 bg-mint text-dk-1 rounded">Retry parts inventory</button>
+                </div>
               ) : partsList.length > 0 ? (
                 <>
                   <div className="mb-4">

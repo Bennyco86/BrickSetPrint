@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react'
 import OnboardingWizard from './components/OnboardingWizard'
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import Header from './components/Header'
 import ApiErrorProvider from './components/ApiErrorProvider'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import LoginPage from './pages/LoginPage'
-import SearchPage from './pages/SearchPage'
+import BrowsePage from './pages/BrowsePage'
+import WorkflowPage from './pages/WorkflowPage'
 import SetDetailPage from './pages/SetDetailPage'
 import SettingsPage from './pages/SettingsPage'
 import ProjectsPage from './pages/ProjectsPage'
@@ -30,6 +31,12 @@ function ProtectedRoute({ children }) {
   }
 
   return children
+}
+
+function OptionalOnboarding({ enabled, onComplete }) {
+  const { pathname } = useLocation()
+  if (!enabled || ['/', '/workflow', '/login'].includes(pathname)) return null
+  return <OnboardingWizard onComplete={onComplete} />
 }
 
 function App() {
@@ -61,13 +68,16 @@ function App() {
   return (
     <Router>
       <AuthProvider>
-        <div className="min-h-screen bg-dk-1 flex flex-col">
+        <div className="min-h-screen flex flex-col">
           <Header />
-          <main className="container mx-auto px-4 py-8 flex-1">
+          <main className="mx-auto w-full max-w-6xl flex-1 border-x-4 border-dk-3 bg-dk-1 px-6 py-8 shadow-2xl">
             <ApiErrorProvider>
               <Routes>
                 <Route path="/login" element={<LoginPage />} />
-                <Route path="/" element={<ProtectedRoute><SearchPage /></ProtectedRoute>} />
+                <Route path="/" element={<ProtectedRoute><WorkflowPage /></ProtectedRoute>} />
+                <Route path="/workflow" element={<ProtectedRoute><WorkflowPage /></ProtectedRoute>} />
+                <Route path="/search" element={<Navigate to="/browse" replace />} />
+          <Route path="/browse" element={<ProtectedRoute><BrowsePage /></ProtectedRoute>} />
                 <Route path="/set/:setNum" element={<ProtectedRoute><SetDetailPage /></ProtectedRoute>} />
                 <Route path="/projects" element={<ProtectedRoute><ProjectsPage /></ProtectedRoute>} />
                 <Route path="/projects/:projectId" element={<ProtectedRoute><ProjectDetailPage /></ProtectedRoute>} />
@@ -83,9 +93,7 @@ function App() {
             This project is not compatible with LEGO&trade;. LEGO&trade; is a trademark of the LEGO Group, which does not sponsor, authorize or endorse this project.
           </footer>
           {/* Show onboarding wizard if not completed */}
-          {!checkingOnboarding && showOnboarding && (
-            <OnboardingWizard onComplete={handleOnboardingComplete} />
-          )}
+          <OptionalOnboarding enabled={!checkingOnboarding && showOnboarding} onComplete={handleOnboardingComplete} />
         </div>
       </AuthProvider>
     </Router>

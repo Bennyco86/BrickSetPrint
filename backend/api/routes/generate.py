@@ -273,12 +273,13 @@ async def process_generation(
             try:
                 unique_parts = {}
                 for stl_path, ldraw_id, color_rgb in stl_files:
-                    if stl_path not in unique_parts:
-                        unique_parts[stl_path] = {'ldraw_id': ldraw_id, 'quantity': 0, 'color_rgb': color_rgb}
-                    unique_parts[stl_path]['quantity'] += 1
+                    key = (stl_path, color_rgb)
+                    if key not in unique_parts:
+                        unique_parts[key] = {'ldraw_id': ldraw_id, 'quantity': 0, 'color_rgb': color_rgb}
+                    unique_parts[key]['quantity'] += 1
                 parts_for_3mf = [
                     (path, info['ldraw_id'], info['quantity'], info.get('color_rgb'))
-                    for path, info in unique_parts.items()
+                    for (path, _color), info in unique_parts.items()
                 ]
                 threemf_gen = ThreeMFGenerator(part_spacing=settings.part_spacing)
                 if not threemf_gen.generate_3mf(parts_for_3mf, plate_width, plate_depth, plate_height, threemf_path):
@@ -577,6 +578,22 @@ async def delete_job_files(
     return {"message": f"Deleted {out_file}" if deleted else "File was already missing", "deleted": deleted}
 
 
+UNFINISHED_JOB_STATUSES = ("pending", "queued", "processing", "running")
+
+
+def close_interrupted_jobs(db: Session) -> int:
+    """At start-up no job can still be running: mark the ones left unfinished as interrupted."""
+    jobs = db.query(Job).filter(Job.status.in_(UNFINISHED_JOB_STATUSES)).all()
+    for job in jobs:
+        job.status = "failed"
+        job.error_message = "Interrupted: BrickGen was closed or restarted while this job ran. Start it again."
+        job.log = ((job.log or "") + "\nInterrupted when BrickGen was closed or restarted.").strip()
+    if jobs:
+        db.commit()
+        logger.info("Closed %d job(s) interrupted by a restart", len(jobs))
+    return len(jobs)
+
+
 @router.post("/jobs/{job_id}/cancel")
 async def cancel_job(
     job_id: str, 
@@ -588,9 +605,18 @@ async def cancel_job(
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
     if not is_job_running(job_id):
+        if job.status in UNFINISHED_JOB_STATUSES:
+            # Marked as running, but no worker has it (BrickGen was closed or restarted mid-job).
+            job.status = "cancelled"
+            job.error_message = "Cancelled by user (it had stopped when BrickGen was closed)"
+            job.log = ((job.log or "") + "\nCancelled by user.").strip()
+            db.commit()
+            remove_job_progress(job_id)
+            logger.info(f"Job {job_id} had no worker; marked cancelled")
+            return {"message": "Job cancelled"}
         raise HTTPException(
             status_code=409,
-            detail="Job is not running.",
+            detail=f"This job has already {job.status}.",
         )
     log_str = (job.log or "") + "\nCancelled by user." if job.log else "Cancelled by user."
     job.status = "cancelled"
