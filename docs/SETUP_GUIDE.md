@@ -98,7 +98,7 @@ and **All time** lists count how many Brickset members own each set, and need a 
 
 - Setup help, or your printer tuned for brick-accurate parts: [Aotearoa Labs](https://aotearoalabs.co.nz).
 - 3D printing and printer help in New Zealand: [Quality3Ds](https://www.quality3ds.com).
-- BrickSetPrint is free. If it saved you time, the **Sponsor** button on the GitHub page keeps it going.
+- BrickSetPrint is free. If it saved you time, [☕ buy me a coffee](https://buymeacoffee.com/bennycohen).
 
 ## Credits and notices
 

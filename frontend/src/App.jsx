@@ -93,7 +93,7 @@ function App() {
             <p>
               BrickSetPrint is free, made by <a href="https://aotearoalabs.co.nz" target="_blank" rel="noreferrer" className="font-semibold text-mint underline">Aotearoa Labs</a>.
               {' '}Need help setting up your printer, or parts printed? <a href="https://www.quality3ds.com" target="_blank" rel="noreferrer" className="font-semibold text-mint underline">Quality3Ds</a>.
-              {' '}<a href="https://github.com/Bennyco86/BrickSetPrint#support-the-project" target="_blank" rel="noreferrer" className="underline">Support the project</a>
+              {' '}<a href="https://buymeacoffee.com/bennycohen" target="_blank" rel="noreferrer" className="font-semibold text-orange-300 underline">☕ Buy me a coffee</a>
             </p>
             <p className="mt-1 text-xs text-dk-5/70">
               LEGO&reg; is a trademark of the LEGO Group, which does not sponsor, authorise or endorse this project. Built on scubar/brickgen (MIT).

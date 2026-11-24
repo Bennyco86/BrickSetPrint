@@ -15,7 +15,9 @@ instructions are downloaded on each user's computer for personal use and are not
 
 BrickSetPrint is free and made by [Aotearoa Labs](https://aotearoalabs.co.nz) in New Zealand.
 
-- **Like it?** Use the **Sponsor** button at the top of this page. It keeps the part sources and fixes coming.
+[![Buy Me A Coffee](https://img.shields.io/badge/Support-Buy%20Me%20A%20Coffee-orange?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/bennycohen)
+
+- **Like it?** [☕ Buy me a coffee](https://buymeacoffee.com/bennycohen). It keeps the part sources and fixes coming.
 - **Stuck on setup, or want your printer tuned for brick-accurate parts?** [Aotearoa Labs](https://aotearoalabs.co.nz)
   offers paid setup help.
 - **No printer, or need a hand with 3D printing?** [Quality3Ds](https://www.quality3ds.com) does 3D printing and
