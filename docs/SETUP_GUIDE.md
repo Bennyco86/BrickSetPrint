@@ -5,6 +5,10 @@ part on plates sorted by colour, printed parts painted, and the official buildin
 
 It is built on the open-source [scubar/brickgen](https://github.com/scubar/brickgen) project (MIT).
 
+**Watch it first:** what BrickSetPrint does, start to finish.
+
+[![BrickSetPrint: Software I Built to Automate 3D Printing Prep for LEGO-Like Bricks](https://img.youtube.com/vi/P9cbTJp276M/hqdefault.jpg)](https://www.youtube.com/watch?v=P9cbTJp276M)
+
 You need about 15 minutes and these four things:
 
 | What | Why | Cost |
