@@ -94,6 +94,12 @@ and **All time** lists count how many Brickset members own each set, and need a 
 4. **Open with Bambu Studio** or **Open with OrcaSlicer**. The PDFs are under **Project → Assembly Guide**.
    Sets with more than 36 plates come as several files (part 1, part 2, …).
 
+## Need help?
+
+- Setup help, or your printer tuned for brick-accurate parts: [Aotearoa Labs](https://aotearoalabs.co.nz).
+- 3D printing and printer help in New Zealand: [Quality3Ds](https://www.quality3ds.com).
+- BrickSetPrint is free. If it saved you time, the **Sponsor** button on the GitHub page keeps it going.
+
 ## Credits and notices
 
 - Built on [scubar/brickgen](https://github.com/scubar/brickgen) (MIT).

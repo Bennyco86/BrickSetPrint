@@ -1,0 +1,7 @@
+# Shows the "Sponsor" button on the GitHub page.
+# After enrolling in GitHub Sponsors (github.com/sponsors) or making a Ko-fi page, uncomment the matching line.
+# github: Bennyco86
+# ko_fi: your-kofi-name
+custom:
+  - https://aotearoalabs.co.nz
+  - https://www.quality3ds.com

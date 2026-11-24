@@ -11,6 +11,17 @@ Updates pack automatically. Each user uses their own keys; none are included.
 LEGO® is a trademark of the LEGO Group, which does not sponsor, authorise or endorse this project. LEGO's building
 instructions are downloaded on each user's computer for personal use and are not included in this repository.
 
+## Support the project
+
+BrickSetPrint is free and made by [Aotearoa Labs](https://aotearoalabs.co.nz) in New Zealand.
+
+- **Like it?** Use the **Sponsor** button at the top of this page. It keeps the part sources and fixes coming.
+- **Stuck on setup, or want your printer tuned for brick-accurate parts?** [Aotearoa Labs](https://aotearoalabs.co.nz)
+  offers paid setup help.
+- **No printer, or need a hand with 3D printing?** [Quality3Ds](https://www.quality3ds.com) does 3D printing and
+  printer help in New Zealand.
+- Found a bug? Open an issue on this repository.
+
 ## Features
 
 - **Authentication**: JWT-based authentication system for secure access

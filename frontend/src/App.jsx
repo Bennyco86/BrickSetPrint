@@ -90,7 +90,14 @@ function App() {
             </ApiErrorProvider>
           </main>
           <footer className="border-t border-dk-3 bg-dk-2 mt-auto py-3 px-4 text-center text-sm text-dk-5">
-            This project is not compatible with LEGO&trade;. LEGO&trade; is a trademark of the LEGO Group, which does not sponsor, authorize or endorse this project.
+            <p>
+              BrickSetPrint is free, made by <a href="https://aotearoalabs.co.nz" target="_blank" rel="noreferrer" className="font-semibold text-mint underline">Aotearoa Labs</a>.
+              {' '}Need help setting up your printer, or parts printed? <a href="https://www.quality3ds.com" target="_blank" rel="noreferrer" className="font-semibold text-mint underline">Quality3Ds</a>.
+              {' '}<a href="https://github.com/Bennyco86/BrickSetPrint#support-the-project" target="_blank" rel="noreferrer" className="underline">Support the project</a>
+            </p>
+            <p className="mt-1 text-xs text-dk-5/70">
+              LEGO&reg; is a trademark of the LEGO Group, which does not sponsor, authorise or endorse this project. Built on scubar/brickgen (MIT).
+            </p>
           </footer>
           {/* Show onboarding wizard if not completed */}
           <OptionalOnboarding enabled={!checkingOnboarding && showOnboarding} onComplete={handleOnboardingComplete} />
