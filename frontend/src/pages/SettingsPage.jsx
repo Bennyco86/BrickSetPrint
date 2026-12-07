@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { apiFetch } from '../api'
 import CacheManagementContent from '../components/CacheManagementContent'
+import PrintedArtworkCard from '../components/PrintedArtworkCard'
 import { DataTable, Badge, LoadingState } from '../components/ui'
 
 const NON_PATH_TABS = new Set(['general', 'parts', 'ldview'])
@@ -383,6 +384,10 @@ function SettingsPage() {
           {/* General Tab */}
           {activeTab === 'general' && (
             <div className="space-y-6">
+              <div>
+                <h2 className="text-xl font-bold mb-4 text-dk-5">Printed-part artwork</h2>
+                <PrintedArtworkCard />
+              </div>
               <div>
                 <h2 className="text-xl font-bold mb-4 text-dk-5">API Configuration</h2>
                 

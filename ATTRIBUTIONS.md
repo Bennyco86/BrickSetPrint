@@ -12,7 +12,7 @@ BrickSetPrint started from [scubar/brickgen](https://github.com/scubar/brickgen)
 
 - **LDView** — LDraw viewer and STL export (CLI invoked by BrickSetPrint). [https://github.com/tcobbs/ldview](https://github.com/tcobbs/ldview). Dual-licensed under GPL-2.0 or MIT; BrickSetPrint distributes LDView under its **MIT license option**. Copyright and license remain with LDView’s authors.
 
-- **Custom LDD Updates** — shapes for new parts and printed-part artwork, downloaded by setup from [stephan3321/LDD-custom-update-releases](https://github.com/stephan3321/LDD-custom-update-releases). MIT, Copyright (c) 2025 stephan3321. Not stored in this repository.
+- **Custom LDD Updates** — shapes for new parts and printed-part artwork, downloaded only if the user turns on printed-part artwork in Settings, from [stephan3321/LDD-custom-update-releases](https://github.com/stephan3321/LDD-custom-update-releases). MIT, Copyright (c) 2025 stephan3321. Not stored in this repository.
 
 - **Brickset API** — owner counts for "Most popular". [https://brickset.com](https://brickset.com). Each user requests their own key.
 

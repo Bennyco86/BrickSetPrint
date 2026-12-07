@@ -42,23 +42,8 @@ if (-not $LdrawLibraryPath) {
 }
 if (-not (Test-Path -LiteralPath (Join-Path $LdrawLibraryPath 'parts/3001.dat'))) { throw 'The LDraw path must contain parts/3001.dat and the p directory.' }
 
-# Custom LDD Updates (MIT, stephan3321): shapes for brand-new parts and the artwork for printed parts.
-# The app looks for it in an 'ldd' folder next to the LDraw library.
-$lddLibrary = Join-Path (Split-Path -Parent $LdrawLibraryPath) 'ldd'
-if (-not (Test-Path -LiteralPath (Join-Path $lddLibrary 'Primitives'))) {
-    $lddArchive = Join-Path $PSScriptRoot 'data/ldd-20260816_v1.0.zip'
-    $lddSha256 = '461c1cff801bcf4ec0d0f9c934fedf84926024d6f3e445359813b3924f36652b'
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $lddArchive) | Out-Null
-    if (-not (Test-Path -LiteralPath $lddArchive)) {
-        Write-Host 'Downloading the Custom LDD Updates pack (about 200 MB)...'
-        Invoke-WebRequest 'https://github.com/stephan3321/LDD-custom-update-releases/releases/download/20260816_v1.0/20260816_v1.0.zip' -OutFile $lddArchive
-    }
-    if ((Get-FileHash -LiteralPath $lddArchive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $lddSha256) {
-        Remove-Item -LiteralPath $lddArchive
-        throw 'The LDD pack download did not match the expected file. Run setup again.'
-    }
-    Invoke-Checked -File $venvPython -Arguments @('-c', 'import sys; from pathlib import Path; from backend.core.ldd_source import install_pack; print(install_pack(Path(sys.argv[1]), Path(sys.argv[2])))', $lddArchive, $lddLibrary)
-}
+# Printed-part artwork (the Custom LDD Updates pack) is NOT downloaded here. It holds LEGO Group artwork,
+# so each user turns it on themselves in the app (Settings > Printed-part artwork) and agrees to a notice.
 
 if (-not (Test-Path -LiteralPath '.env')) {
     $environmentText = Get-Content -LiteralPath '.env.example-windows' -Raw

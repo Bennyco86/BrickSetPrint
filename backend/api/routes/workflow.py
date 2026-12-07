@@ -6,9 +6,14 @@ from pydantic import BaseModel
 from backend.auth import get_current_user
 from backend.config import settings
 from backend.core.ldview_converter import LDViewConverter
+from backend.core import printed_artwork
 from backend.core.workflow import normalize_set_num, workflow_service
 
 router = APIRouter(prefix="/workflow", dependencies=[Depends(get_current_user)])
+
+
+class ArtworkRequest(BaseModel):
+    accept: bool = False
 
 
 class SetRequest(BaseModel):
@@ -33,7 +38,7 @@ def get_status(set_num: str = "43015-1"):
         converter_ready = False
     return {"set_num": set_num, "api_key_configured": bool(settings.rebrickable_api_key.strip()),
             "ldraw_ready": (settings.ldraw_library_path / "parts").is_dir(),
-            "converter_ready": converter_ready, "inventory": workflow_service.snapshot(set_num),
+            "converter_ready": converter_ready, "printed_artwork": printed_artwork.status(), "inventory": workflow_service.snapshot(set_num),
             "job": workflow_service.last_job(set_num), "files": workflow_service.files(set_num)}
 
 
@@ -65,6 +70,20 @@ def start_job(set_num, kind):
         raise HTTPException(400, str(error)) from None
     except RuntimeError as error:
         raise HTTPException(409, str(error)) from None
+
+
+@router.get("/printed-artwork")
+def get_printed_artwork():
+    return printed_artwork.status()
+
+
+@router.post("/printed-artwork", status_code=202)
+def turn_on_printed_artwork(body: ArtworkRequest):
+    """Opt-in only: downloads the LDD artwork pack after the user agrees to the notice. Goes online."""
+    try:
+        return printed_artwork.start(body.accept)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
 
 
 @router.post("/library", status_code=202)

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { apiFetch, parseApiError } from '../api'
 import { Badge, Button, Card, ProgressBar } from '../components/ui'
+import PrintedArtworkCard from '../components/PrintedArtworkCard'
 
 const running = (job) => ['pending', 'processing', 'running', 'queued'].includes(job?.status || job?.state)
 const number = (value) => value == null ? '—' : Number(value).toLocaleString()
@@ -305,6 +306,7 @@ export default function WorkflowPage() {
         {!!inventory.warnings?.length && <ul className="space-y-2 rounded border border-dk-3 bg-dk-1 p-4 text-sm text-dk-5/80">
           {inventory.warnings.map((warning, index) => <li key={index}>{typeof warning === 'string' ? warning : warning.message || warning.reason || 'Review the coverage report for details.'}</li>)}
         </ul>}
+        {rows.some(row => !row.is_spare && row.decorated) && <PrintedArtworkCard compact />}
         <p className="rounded border border-mint/30 bg-mint/5 p-3 text-sm text-dk-5">Colours do not need separate models. The same part shape is reused across all inventory colours, and each copy keeps its colour in the 3MF. Photos alone cannot supply a mesh; recolouring also cannot recreate face prints or other artwork.</p>
         {rows.some(row => !row.is_spare && row.mapping_method === 'matching_part_id_review') && <div role="status" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-dk-5">
           <p>Some shapes were found by matching their part-number filenames. Rebrickable supplied no mapping for these parts. Check the mould and any LDraw alias in the coverage report before printing.</p>

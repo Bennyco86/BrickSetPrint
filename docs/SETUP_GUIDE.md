@@ -35,9 +35,12 @@ You need about 15 minutes and these four things:
    |---|---|
    | LDraw parts library | library.ldraw.org |
    | LDView (turns LDraw parts into meshes) | github.com/tcobbs/ldview |
-   | Custom LDD Updates (new parts and printed artwork, about 200 MB) | github.com/stephan3321/LDD-custom-update-releases |
 
-   The LDD download is checked against a fixed checksum before it is unpacked.
+   **Printed parts in colour (optional).** Faces, printed tiles and two-colour parts need the Custom LDD Updates
+   pack (about 200 MB, from github.com/stephan3321/LDD-custom-update-releases). Its artwork belongs to the LEGO
+   Group, so setup does not download it. To use it, open **Settings > Printed-part artwork**, read the notice, tick
+   the box and click **Turn on**. Without it, printed parts print in their plain colour. The download is checked
+   against a fixed checksum before it is unpacked.
 4. Start the app with `.\start-windows.ps1`, or run `BrickSetPrint.exe` if you downloaded it from the Releases page.
 
 ## 2. Get your Rebrickable API key (required)
